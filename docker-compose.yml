@@ -1,0 +1,50 @@
+name: stocksight
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: stocksight
+      POSTGRES_USER: stocksight_app
+      POSTGRES_PASSWORD: ${STOCKSIGHT_DOCKER_PASSWORD:?Set STOCKSIGHT_DOCKER_PASSWORD in .env.docker}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stocksight_app -d stocksight"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: stocksight
+      DB_USER: stocksight_app
+      DB_PASSWORD: ${STOCKSIGHT_DOCKER_PASSWORD:?Set STOCKSIGHT_DOCKER_PASSWORD in .env.docker}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4).close()"]
+      interval: 10s
+      timeout: 6s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+        restart: true
+    restart: unless-stopped
+volumes:
+  pgdata:

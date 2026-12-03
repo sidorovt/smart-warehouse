@@ -1,0 +1,12 @@
+# Allowlist for backend build context: no credentials or private data.
+**
+!backend/
+!backend/**
+backend/**/__pycache__/
+backend/**/.env*
+backend/**/*.pyc
+backend/**/*.db
+backend/**/*.sqlite*
+!data/
+!data/sales.csv
+!data/stock.csv
