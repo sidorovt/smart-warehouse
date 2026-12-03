@@ -123,12 +123,12 @@ def prepare(raw_dir: Path, output_dir: Path, store='CA_1', sku_count=500, days=7
         min_price=float(sales.price.min()), max_price=float(sales.price.max()),
         sales_file_bytes=(output_dir / 'sales.csv').stat().st_size,
         stock_file_bytes=(output_dir / 'stock.csv').stat().st_size,
-        current_upload_limit_bytes=10 * 1024 * 1024)
+        current_upload_limit_bytes=20 * 1024 * 1024)
     (output_dir / 'report.json').write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False), encoding='utf-8')
     print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
     print(f'Validation OK. Output: {output_dir}', flush=True)
     if report['sales_file_bytes'] > report['current_upload_limit_bytes']:
-        print('NOTE: sales.csv exceeds v0.1 upload limit; do not upload until API/proxy are adapted.', flush=True)
+        print('NOTE: sales.csv exceeds 20 MiB upload limit; do not upload until API/proxy are adapted.', flush=True)
     return report
 
 

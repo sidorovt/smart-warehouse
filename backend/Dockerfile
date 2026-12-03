@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 && rm 
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN python -m pip install -r /app/backend/requirements.txt
 COPY --chown=stocksight:stocksight backend/ /app/backend/
+COPY --chown=stocksight:stocksight scripts/prepare_m5.py /app/scripts/prepare_m5.py
 COPY --chown=stocksight:stocksight data/sales.csv data/stock.csv /app/data/
 USER stocksight
 EXPOSE 8000

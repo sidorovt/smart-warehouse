@@ -1,8 +1,9 @@
 """REST API; reads persisted results, never trains on GET requests."""
 import csv
 import io
+from typing import Literal
 from contextlib import contextmanager
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
@@ -12,7 +13,7 @@ from ..schemas import ExportRequest
 from ..services.pipeline import import_dataset
 
 router = APIRouter(prefix='/api/v1')
-MAX_FILE_SIZE = 10 * 1024 * 1024
+MAX_FILE_SIZE = 20 * 1024 * 1024
 
 
 @contextmanager
@@ -67,7 +68,7 @@ def read_upload(file):
         raise HTTPException(422, 'MVP поддерживает только CSV')
     contents = file.file.read(MAX_FILE_SIZE + 1)
     if len(contents) > MAX_FILE_SIZE:
-        raise HTTPException(413, 'Максимальный размер каждого файла — 10 МБ')
+        raise HTTPException(413, 'Максимальный размер каждого файла — 20 МиБ')
     return io.BytesIO(contents)
 
 
@@ -83,8 +84,10 @@ def health(request: Request):
 
 
 @router.post('/imports', status_code=201)
-def upload(request: Request, sales_file: UploadFile = File(...), stock_file: UploadFile = File(...)):
-    return run_import(request, read_upload(sales_file), read_upload(stock_file), 'user_uploaded')
+def upload(request: Request, sales_file: UploadFile = File(...), stock_file: UploadFile = File(...),
+           dataset_source: Literal['user_uploaded', 'm5_hybrid'] = Form('user_uploaded')):
+    # Declared by the uploader, not verified against the original M5 dataset.
+    return run_import(request, read_upload(sales_file), read_upload(stock_file), dataset_source)
 
 
 @router.post('/imports/demo', status_code=201)
