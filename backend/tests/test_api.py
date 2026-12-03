@@ -1,0 +1,119 @@
+"""Portable API tests; set STOCKSIGHT_TEST_POSTGRES=1 for real PostgreSQL.
+PostgreSQL tests use a unique temporary schema, never the application's tables.
+"""
+import csv
+import io
+import os
+from uuid import uuid4
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, event, text
+from sqlalchemy.pool import StaticPool
+from sqlalchemy.schema import CreateSchema, DropSchema, CreateTable
+from sqlalchemy.dialects import postgresql
+from backend.app.database import ROOT, make_engine
+from backend.app.main import create_app
+from backend.app.models import metadata
+
+
+@pytest.fixture(scope='module')
+def engine():
+    if os.getenv('STOCKSIGHT_TEST_POSTGRES') == '1':
+        base = make_engine()
+        schema = 'ss_test_' + uuid4().hex
+        with base.begin() as conn:
+            conn.execute(CreateSchema(schema))
+        try:
+            yield base.execution_options(schema_translate_map={None: schema})
+        finally:
+            with base.begin() as conn:
+                conn.execute(DropSchema(schema, cascade=True))
+            base.dispose()
+    else:
+        db = create_engine('sqlite://', poolclass=StaticPool, connect_args={'check_same_thread': False})
+        @event.listens_for(db, 'connect')
+        def enable_fk(connection, _):
+            connection.execute('PRAGMA foreign_keys=ON')
+        try:
+            yield db
+        finally:
+            db.dispose()
+
+
+@pytest.fixture(scope='module')
+def client(engine):
+    with TestClient(create_app(engine)) as c:
+        yield c
+
+
+@pytest.fixture(scope='module')
+def imported(client):
+    r = client.post('/api/v1/imports/demo')
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_postgres_ddl_compiles():
+    for table in metadata.sorted_tables:
+        assert 'CREATE TABLE' in str(CreateTable(table).compile(dialect=postgresql.dialect()))
+
+
+def test_health(client, engine):
+    r = client.get('/api/v1/health')
+    assert r.status_code == 200
+    assert r.json()['database'] == engine.dialect.name
+
+
+def test_demo_import(imported):
+    assert imported['sku_count'] == 30
+    assert imported['sales_rows'] == 10950
+    assert imported['forecast_rows'] == 900
+    assert imported['source'] == 'synthetic_demo'
+
+
+def test_catalog(client, imported):
+    r = client.get('/api/v1/skus').json()
+    assert len(r['items']) == 30
+    assert r['import']['import_id'] == imported['import_id']
+    assert r['summary']['sku_count'] == 30
+    assert sum(r['summary'][key] for key in ('stockout_risk_count', 'replenish_count', 'normal_count')) == 30
+
+
+def test_forecast(client, imported):
+    r = client.get('/api/v1/skus/SKU-001/forecast')
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data['history']) == 365 and len(data['forecast']) == 30
+    assert all(0 <= x['p10'] <= x['p50'] <= x['p90'] for x in data['forecast'])
+    assert client.get('/api/v1/skus/unknown/forecast').status_code == 404
+
+
+def test_recommendations_and_export(client, imported):
+    r = client.get('/api/v1/recommendations').json()
+    item = next(i for i in r['items'] if i['recommended_qty'] > 0)
+    response = client.post('/api/v1/orders/export', json={'sku_ids': [item['sku_id']]})
+    assert response.status_code == 200
+    assert 'attachment' in response.headers['content-disposition']
+    rows = list(csv.DictReader(io.StringIO(response.content.decode('utf-8-sig'))))
+    assert len(rows) == 1 and int(rows[0]['qty']) == item['recommended_qty']
+    assert set(rows[0]) == {'sku_id', 'qty', 'supplier_id', 'due_date'}
+    assert client.post('/api/v1/orders/export', json={'sku_ids': ['missing']}).status_code == 404
+    assert client.post('/api/v1/orders/export', json={'sku_ids': []}).status_code == 422
+
+
+def test_invalid_import_preserves_data(client, imported):
+    before = client.get('/api/v1/skus').json()
+    r = client.post('/api/v1/imports', files={'sales_file': ('sales.csv', b'bad\n1\n'),
+                  'stock_file': ('stock.csv', (ROOT / 'data/stock.csv').read_bytes())})
+    assert r.status_code == 422
+    assert client.get('/api/v1/skus').json() == before
+
+
+def test_valid_upload_replaces_dataset(client, imported):
+    before = client.get('/api/v1/skus').json()['import']['import_id']
+    r = client.post('/api/v1/imports', files={k + '_file': (k + '.csv', (ROOT / f'data/{k}.csv').read_bytes())
+                                              for k in ('sales', 'stock')})
+    assert r.status_code == 201, r.text
+    assert r.json()['source'] == 'user_uploaded' and r.json()['import_id'] != before
+    result = client.get('/api/v1/skus').json()
+    assert len(result['items']) == 30 and result['import']['import_id'] == r.json()['import_id']
