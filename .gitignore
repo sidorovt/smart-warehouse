@@ -37,3 +37,6 @@ Thumbs.db
 
 # Private datasets
 data/private/
+
+# Generated forecasts
+data/output/
