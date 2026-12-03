@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {filterItems,chartRows,validSelection,percent,money} from '../src/format.js';
+import {request} from '../src/api.js';
+const items=[{sku_id:'A',name:'Молоко',category:'Еда',status:'stockout_risk',recommended_qty:10,excess_stock:false},{sku_id:'B',name:'Чай',category:'Еда',status:'normal',recommended_qty:0,excess_stock:true}];
+test('search and filters',()=>{assert.equal(filterItems(items,'МОЛ','order','Еда')[0].sku_id,'A');assert.equal(filterItems(items,'','excess','')[0].sku_id,'B');assert.equal(filterItems(items,'','normal','Other').length,0)});
+test('selection excludes nonorders and duplicates',()=>assert.deepEqual(validSelection(['A','B','A','C'],items),['A']));
+test('chart joins only at last historical point and preserves bounds',()=>{const r=chartRows([{date:'1',qty:7},{date:'2',qty:9}],[{date:'3',p10:2,p50:5,p90:8}],1);assert.deepEqual(r,[{date:'2',actual:9,predicted:9},{date:'3',predicted:5,interval:[2,8]}])});
+test('undefined WAPE and unknown currency not fabricated',()=>{assert.equal(percent(null),'—');assert.ok(money(20,'user_uploaded').endsWith('ден. ед.'))});
+test('API error detail and proxy path',async()=>{await assert.rejects(request('/health',{},async(path)=>{assert.equal(path,'/api/v1/health');return {ok:false,status:422,json:async()=>({detail:'Ошибка данных'})}}),/Ошибка данных/)});
+test('API network failure',async()=>{await assert.rejects(request('/health',{},async()=>{throw new TypeError('network')}),/Backend недоступен/)});
