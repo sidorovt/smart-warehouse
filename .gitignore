@@ -40,3 +40,6 @@ data/private/
 
 # Generated forecasts
 data/output/
+
+# M5 dataset
+data/m5/

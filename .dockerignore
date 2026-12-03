@@ -10,3 +10,4 @@ backend/**/*.sqlite*
 !data/
 !data/sales.csv
 !data/stock.csv
+data/m5/
