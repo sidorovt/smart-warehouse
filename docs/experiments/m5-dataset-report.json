@@ -1,0 +1,31 @@
+{
+  "source": "M5 Forecasting - Accuracy",
+  "store": "CA_1",
+  "seed": 42,
+  "currency": "USD",
+  "stock_parameters": "synthetic; not actual Walmart inventory or costs",
+  "selection": "seeded sample of SKU with positive training sales and complete prices across the retrospective window",
+  "store_series": 3049,
+  "active_training_series": 3046,
+  "eligible_series": 2842,
+  "sku_count": 500,
+  "history_days": 730,
+  "sales_rows": 365000,
+  "period_start": "2014-05-24",
+  "period_end": "2016-05-22",
+  "train_end": "2016-03-23",
+  "total_units": 542478,
+  "zero_sale_rows": 203038,
+  "zero_sale_pct": 55.63,
+  "potential_iqr_outliers": 26201,
+  "categories": {
+    "FOODS": 237,
+    "HOUSEHOLD": 164,
+    "HOBBIES": 99
+  },
+  "min_price": 0.01,
+  "max_price": 25.97,
+  "sales_file_bytes": 13765356,
+  "stock_file_bytes": 39116,
+  "current_upload_limit_bytes": 10485760
+}

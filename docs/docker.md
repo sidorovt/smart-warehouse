@@ -41,4 +41,4 @@ docker compose --env-file .env.docker up -d
 docker compose --env-file .env.docker logs --tail 100 db backend frontend
 ```
 
-Nginx проксирует `/api/`, `/docs` и `/openapi.json` в FastAPI. Backend ждёт готовности PostgreSQL по healthcheck. Импорт синхронный; таймаут прокси 300 секунд. СУБД, API и фронтенд работают в отдельной сети Compose. Для учебного локального MVP пользователь, созданный официальным образом postgres, имеет расширенные права внутри контейнера; для production нужен отдельный ограниченный пользователь приложения. Файл `.env.docker` не коммитить.
+Nginx проксирует `/api/`, `/docs` и `/openapi.json` в FastAPI. Backend ждёт готовности PostgreSQL по healthcheck. Импорт синхронный; таймаут прокси 600 секунд. СУБД, API и фронтенд работают в отдельной сети Compose. Для учебного локального MVP пользователь, созданный официальным образом postgres, имеет расширенные права внутри контейнера; для production нужен отдельный ограниченный пользователь приложения. Файл `.env.docker` не коммитить.

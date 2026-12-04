@@ -10,3 +10,9 @@ backend/**/*.sqlite*
 !data/
 !data/sales.csv
 !data/stock.csv
+data/m5/
+# M5 ETL script for automated tests
+!scripts/
+scripts/**
+!scripts/prepare_m5.py
+!scripts/benchmark_m5.py
