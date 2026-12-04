@@ -24,13 +24,13 @@ def create_app(engine=None):
                 db.dispose()
 
     app = FastAPI(title='StockSight API', description='Система управления складскими запасами',
-                  version='0.1.0', lifespan=lifespan)
+                  version='0.2.0', lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=['http://localhost:5173', 'http://127.0.0.1:5173'],
                        allow_methods=['*'], allow_headers=['*'], expose_headers=['Content-Disposition'])
 
     @app.get('/')
     def root():
-        return {'name': 'StockSight', 'version': '0.1.0', 'status': 'running'}
+        return {'name': 'StockSight', 'version': '0.2.0', 'status': 'running'}
 
     @app.exception_handler(SQLAlchemyError)
     async def database_error(request: Request, exc: SQLAlchemyError):
