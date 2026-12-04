@@ -1,0 +1,159 @@
+{
+  "method": "expanding-window, non-overlapping 30-day validation periods",
+  "reserved_last_30_days_not_scored": true,
+  "reserved_start": "2016-04-23",
+  "reserved_end": "2016-05-22",
+  "folds": [
+    {
+      "train_end": "2016-01-23",
+      "validation_start": "2016-01-24",
+      "validation_end": "2016-02-22",
+      "scores": {
+        "seasonal_naive": {
+          "daily_wape": 85.83216846282184,
+          "sku_30d_wape": 30.576723632592326,
+          "bias_pct": -2.087748568336565,
+          "actual_units": 22177.0
+        },
+        "weekday_mean_56": {
+          "daily_wape": 74.07900076655994,
+          "sku_30d_wape": 27.32560761148938,
+          "bias_pct": -6.719799792577896,
+          "actual_units": 22177.0
+        },
+        "lightgbm": {
+          "daily_wape": 78.94687701549823,
+          "sku_30d_wape": 30.494427556200254,
+          "bias_pct": 12.024308186487808,
+          "actual_units": 22177.0
+        },
+        "lightgbm_poisson": {
+          "daily_wape": 78.26649693683814,
+          "sku_30d_wape": 29.457260528904055,
+          "bias_pct": 12.725644100793343,
+          "actual_units": 22177.0
+        },
+        "lightgbm_l1": {
+          "daily_wape": 68.28167481345851,
+          "sku_30d_wape": 41.07359678949206,
+          "bias_pct": -34.58756074987815,
+          "actual_units": 22177.0
+        }
+      }
+    },
+    {
+      "train_end": "2016-02-22",
+      "validation_start": "2016-02-23",
+      "validation_end": "2016-03-23",
+      "scores": {
+        "seasonal_naive": {
+          "daily_wape": 92.19877845641311,
+          "sku_30d_wape": 39.246714788080695,
+          "bias_pct": 0.5830094392004442,
+          "actual_units": 21612.0
+        },
+        "weekday_mean_56": {
+          "daily_wape": 78.84566444567832,
+          "sku_30d_wape": 33.76191467703128,
+          "bias_pct": 0.5477281140107347,
+          "actual_units": 21612.0
+        },
+        "lightgbm": {
+          "daily_wape": 81.5064033238056,
+          "sku_30d_wape": 33.96194971035618,
+          "bias_pct": 13.995753397145137,
+          "actual_units": 21612.0
+        },
+        "lightgbm_poisson": {
+          "daily_wape": 81.51279911423741,
+          "sku_30d_wape": 33.87434914009381,
+          "bias_pct": 14.313917489999863,
+          "actual_units": 21612.0
+        },
+        "lightgbm_l1": {
+          "daily_wape": 72.6233309761747,
+          "sku_30d_wape": 43.670712938379296,
+          "bias_pct": -30.071436073562214,
+          "actual_units": 21612.0
+        }
+      }
+    },
+    {
+      "train_end": "2016-03-23",
+      "validation_start": "2016-03-24",
+      "validation_end": "2016-04-22",
+      "scores": {
+        "seasonal_naive": {
+          "daily_wape": 86.96992381875027,
+          "sku_30d_wape": 30.807168963846934,
+          "bias_pct": -1.1273063543088644,
+          "actual_units": 22709.0
+        },
+        "weekday_mean_56": {
+          "daily_wape": 75.437051389317,
+          "sku_30d_wape": 28.22118983662865,
+          "bias_pct": -3.6813598132898853,
+          "actual_units": 22709.0
+        },
+        "lightgbm": {
+          "daily_wape": 76.5830020829895,
+          "sku_30d_wape": 28.799096086606514,
+          "bias_pct": 11.188737846792465,
+          "actual_units": 22709.0
+        },
+        "lightgbm_poisson": {
+          "daily_wape": 75.53744313733007,
+          "sku_30d_wape": 26.920746803350873,
+          "bias_pct": 10.270012437164459,
+          "actual_units": 22709.0
+        },
+        "lightgbm_l1": {
+          "daily_wape": 68.87422382708664,
+          "sku_30d_wape": 39.7659686287682,
+          "bias_pct": -32.56941407114639,
+          "actual_units": 22709.0
+        }
+      }
+    }
+  ],
+  "aggregate": {
+    "seasonal_naive": {
+      "daily_wape": 88.28987337965052,
+      "sku_30d_wape": 33.47318716352372,
+      "bias_pct": -0.891756143041896,
+      "relative_improvement_vs_baseline_pct": 0.0
+    },
+    "weekday_mean_56": {
+      "daily_wape": 76.09195013383861,
+      "sku_30d_wape": 29.723262353755,
+      "bias_pct": -3.3202126379740746,
+      "relative_improvement_vs_baseline_pct": 13.815767062390357
+    },
+    "lightgbm": {
+      "daily_wape": 78.9714679315077,
+      "sku_30d_wape": 31.042426089278145,
+      "bias_pct": 12.379685897826263,
+      "relative_improvement_vs_baseline_pct": 10.55433096848292
+    },
+    "lightgbm_poisson": {
+      "daily_wape": 78.38958334432296,
+      "sku_30d_wape": 30.02660740958386,
+      "bias_pct": 12.403240796004974,
+      "relative_improvement_vs_baseline_pct": 11.213392494919383
+    },
+    "lightgbm_l1": {
+      "daily_wape": 69.89507775097698,
+      "sku_30d_wape": 41.4711116968257,
+      "bias_pct": -32.43061498561668,
+      "relative_improvement_vs_baseline_pct": 20.834547524578575
+    }
+  },
+  "ranking_by_daily_wape": [
+    "lightgbm_l1",
+    "weekday_mean_56",
+    "lightgbm_poisson",
+    "lightgbm",
+    "seasonal_naive"
+  ],
+  "note": "Exploratory comparison. Original final period was already evaluated in v0.2 initial experiment. No fresh independent test claim."
+}

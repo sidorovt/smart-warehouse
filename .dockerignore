@@ -15,3 +15,4 @@ data/m5/
 !scripts/
 scripts/**
 !scripts/prepare_m5.py
+!scripts/benchmark_m5.py
