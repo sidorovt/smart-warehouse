@@ -4,7 +4,7 @@ import pytest
 
 from backend.app.ml.baseline import seasonal_naive
 from backend.app.ml.features import make_training_data, make_sku_codes, make_next_features
-from backend.app.ml.forecasting import run_forecasting, split_history, MODEL_NAMES, select_model
+from backend.app.ml.forecasting import run_forecasting, split_history, MODEL_NAMES, select_model, interval_bounds, interval_diagnostics
 from backend.app.ml.metrics import wape, score_forecast
 
 
@@ -62,6 +62,8 @@ def test_end_to_end():
     assert ((0 <= f['p10']) & (f['p10'] <= f['p50']) & (f['p50'] <= f['p90'])).all()
     assert set(result.metrics['test_wape']) == set(MODEL_NAMES)
     assert len(result.error_stats) == 3
+    assert result.metrics['interval_test']['observations'] == 90
+    assert 0 <= result.metrics['interval_test']['coverage_pct'] <= 100
 
 
 def test_selection_uses_monthly_error_then_bias():
@@ -70,3 +72,15 @@ def test_selection_uses_monthly_error_then_bias():
               'c': dict(sku_30d_wape=15, bias_pct=2, daily_wape=60)}
     assert select_model(scores) == 'c'
     assert select_model({'seasonal_naive': dict(sku_30d_wape=None)}) == 'seasonal_naive'
+
+
+def test_interval_diagnostics():
+    frame = pd.DataFrame({'sku_id': ['a'] * 4, 'prediction': [2., 2., 2., 2.],
+                          'qty': [0., 1., 3., 5.]})
+    stats = pd.DataFrame({'sku_id': ['a'], 'lower_error': [-1.], 'upper_error': [1.]})
+    result = interval_diagnostics(interval_bounds(frame, stats))
+    assert result['coverage_pct'] == 50
+    assert result['below_pct'] == 25
+    assert result['above_pct'] == 25
+    assert result['mean_width_units'] == 2
+    assert result['mean_interval_score'] == 9.5

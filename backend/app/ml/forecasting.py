@@ -107,6 +107,26 @@ def select_model(diagnostics):
     return min(diagnostics, key=key)
 
 
+def interval_bounds(frame, stats):
+    joined = frame.merge(stats[['sku_id', 'lower_error', 'upper_error']],
+                         on='sku_id', validate='many_to_one')
+    joined['p50'] = joined['prediction']
+    joined['p10'] = np.maximum(0, joined['p50'] + np.minimum(0, joined['lower_error']))
+    joined['p90'] = joined['p50'] + np.maximum(0, joined['upper_error'])
+    return joined
+
+
+def interval_diagnostics(frame):
+    actual = frame['qty']
+    below = actual < frame['p10']
+    above = actual > frame['p90']
+    width = frame['p90'] - frame['p10']
+    score = width + 10 * np.maximum(frame['p10'] - actual, 0) + 10 * np.maximum(actual - frame['p90'], 0)
+    return {'observations': len(frame), 'coverage_pct': float(100 * (~(below | above)).mean()),
+            'below_pct': float(100 * below.mean()), 'above_pct': float(100 * above.mean()),
+            'mean_width_units': float(width.mean()), 'mean_interval_score': float(score.mean())}
+
+
 def run_forecasting(sales):
     """Use validated daily sales from preprocessing.load_data()."""
     train, validation, test = split_history(sales)
@@ -130,10 +150,10 @@ def run_forecasting(sales):
     stats['upper_error'] = stats['sku_id'].map(grouped.quantile(0.9))
     sku_wape = {sku: wape(g['qty'], g['prediction']) for sku, g in test_errors.groupby('sku_id')}
     stats['test_wape'] = stats['sku_id'].map(sku_wape)
-    future = future.merge(stats, on='sku_id', validate='many_to_one')
-    future['p50'] = future['prediction']  # point prediction, not fitted median quantile
-    future['p10'] = np.maximum(0, future['p50'] + np.minimum(0, future['lower_error']))
-    future['p90'] = future['p50'] + np.maximum(0, future['upper_error'])
+    # Apply exactly the same interval construction to held-out test predictions.
+    test_intervals = interval_bounds(test_errors, stats)
+    interval_test = interval_diagnostics(test_intervals)
+    future = interval_bounds(future, stats)
     forecast = future[['sku_id', 'date', 'p10', 'p50', 'p90']].sort_values(['sku_id', 'date']).reset_index(drop=True)
 
     test_base = test_scores['seasonal_naive'][0]
@@ -154,6 +174,7 @@ def run_forecasting(sales):
         'test_end': test['date'].max().strftime('%Y-%m-%d'),
         'forecast_start': forecast['date'].min().strftime('%Y-%m-%d'),
         'forecast_end': forecast['date'].max().strftime('%Y-%m-%d'),
+        'interval_test': interval_test,
         'interval_method': 'approximate empirical validation residual quantiles; not calibrated',
     }
     return ForecastResult(forecast, metrics, stats[['sku_id', 'daily_error_std', 'test_wape']])
