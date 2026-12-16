@@ -127,6 +127,31 @@ def interval_diagnostics(frame):
             'mean_width_units': float(width.mean()), 'mean_interval_score': float(score.mean())}
 
 
+def rolling_interval_stats(train, val_errors, selected, codes):
+    """Three pre-test forecast origins; retain at least 60 days of training."""
+    residuals = [val_errors]
+    for offset in (HORIZON, 2 * HORIZON):
+        end = train.date.max() - pd.Timedelta(days=offset - HORIZON)
+        start = end - pd.Timedelta(days=HORIZON - 1)
+        history = train.loc[train.date < start]
+        if history.date.nunique() < 60:
+            continue
+        actual = train.loc[train.date.between(start, end)]
+        _, errors = score_forecast(actual, predict_model(selected, history, codes))
+        residuals.append(errors)
+    pooled = pd.concat(residuals, ignore_index=True)
+    grouped = pooled.groupby('sku_id')['error']
+    # Conservative empirical order statistics for each tail, without test tuning.
+    def tail(values, upper):
+        ordered = np.sort(values.to_numpy(dtype=float))
+        n = len(ordered)
+        rank = int(np.ceil((n + 1) * .9)) if upper else int(np.floor((n + 1) * .1))
+        return float(ordered[max(0, min(n - 1, rank - 1))])
+    bounds = grouped.agg(lower_error=lambda x: tail(x, False),
+                         upper_error=lambda x: tail(x, True)).reset_index()
+    return bounds, len(residuals)
+
+
 def run_forecasting(sales):
     """Use validated daily sales from preprocessing.load_data()."""
     train, validation, test = split_history(sales)
@@ -152,8 +177,10 @@ def run_forecasting(sales):
     stats['test_wape'] = stats['sku_id'].map(sku_wape)
     # Apply exactly the same interval construction to held-out test predictions.
     test_intervals = interval_bounds(test_errors, stats)
-    interval_test = interval_diagnostics(test_intervals)
-    future = interval_bounds(future, stats)
+    interval_test_baseline = interval_diagnostics(test_intervals)
+    bounds, calibration_windows = rolling_interval_stats(train, val_errors, selected, codes)
+    interval_test = interval_diagnostics(interval_bounds(test_errors, bounds))
+    future = interval_bounds(future, bounds)
     forecast = future[['sku_id', 'date', 'p10', 'p50', 'p90']].sort_values(['sku_id', 'date']).reset_index(drop=True)
 
     test_base = test_scores['seasonal_naive'][0]
@@ -175,7 +202,9 @@ def run_forecasting(sales):
         'forecast_start': forecast['date'].min().strftime('%Y-%m-%d'),
         'forecast_end': forecast['date'].max().strftime('%Y-%m-%d'),
         'interval_test': interval_test,
-        'interval_method': 'approximate empirical validation residual quantiles; not calibrated',
+        'interval_test_baseline': interval_test_baseline,
+        'interval_calibration_windows': calibration_windows,
+        'interval_method': 'per-SKU rolling-origin empirical residual order statistics; approximate, no coverage guarantee',
     }
     return ForecastResult(forecast, metrics, stats[['sku_id', 'daily_error_std', 'test_wape']])
 

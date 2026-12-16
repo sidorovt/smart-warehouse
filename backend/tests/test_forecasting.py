@@ -63,6 +63,8 @@ def test_end_to_end():
     assert set(result.metrics['test_wape']) == set(MODEL_NAMES)
     assert len(result.error_stats) == 3
     assert result.metrics['interval_test']['observations'] == 90
+    assert result.metrics['interval_test_baseline']['observations'] == 90
+    assert result.metrics['interval_calibration_windows'] == 3
     assert 0 <= result.metrics['interval_test']['coverage_pct'] <= 100
 
 
