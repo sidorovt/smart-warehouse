@@ -157,3 +157,25 @@ def test_invalid_xlsx_preserves_data(client, imported):
     r = client.post('/api/v1/imports', files={'sales_file': ('sales.xlsx', b'not excel'), 'stock_file': ('stock.csv', (ROOT / 'data/stock.csv').read_bytes())})
     assert r.status_code == 422
     assert client.get('/api/v1/skus').json() == before
+
+
+def test_targeted_reads_and_catalog_contract(client, imported, engine):
+    catalog = client.get('/api/v1/skus').json()
+    assert client.get('/api/v1/recommendations').json() == catalog
+    item = next(x for x in catalog['items'] if x['recommended_qty'] > 0)
+    statements = []
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if 'JOIN' in statement.upper() and 'replenishment_recommendation' in statement:
+            statements.append(statement)
+    event.listen(engine, 'before_cursor_execute', capture)
+    try:
+        response = client.get(f"/api/v1/skus/{item['sku_id']}/forecast")
+        assert response.status_code == 200
+        assert response.json()['sku'] == item
+        response = client.post('/api/v1/orders/export', json={'sku_ids': [item['sku_id']] * 2})
+        assert response.status_code == 200
+        assert len(list(csv.DictReader(io.StringIO(response.content.decode('utf-8-sig'))))) == 1
+    finally:
+        event.remove(engine, 'before_cursor_execute', capture)
+    assert len(statements) == 2
+    assert all('WHERE' in s.upper() and ' IN (' in s.upper() for s in statements)

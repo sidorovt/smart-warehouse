@@ -7,7 +7,7 @@ from openpyxl import load_workbook, Workbook
 from typing import Literal
 from contextlib import contextmanager
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import Response, JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from ..database import ROOT
@@ -37,10 +37,13 @@ def state(conn):
     return {k: v for k, v in item.items() if k != 'id'} if item else None
 
 
-def recommendations(conn):
-    data = rows(conn, select(sku, stock_daily.c.as_of_date, stock_daily.c.stock_on_hand,
+def recommendations(conn, sku_ids=None):
+    stmt = (select(sku, stock_daily.c.as_of_date, stock_daily.c.stock_on_hand,
                              stock_daily.c.on_order, *[c for c in rec.c if c.name != 'sku_id'])
                 .select_from(sku.join(stock_daily).join(rec)))
+    if sku_ids is not None:
+        stmt = stmt.where(sku.c.sku_id.in_(sku_ids))
+    data = rows(conn, stmt)
     priority = {'stockout_risk': 0, 'replenish': 1, 'normal': 2}
     return sorted(data, key=lambda x: (priority[x['status']], -x['recommended_qty'], x['sku_id']))
 
@@ -135,13 +138,18 @@ def import_demo(request: Request):
 def list_skus(request: Request):
     with read_connection(request) as conn:
         items = recommendations(conn)
-        return {'items': items, 'summary': summary(items), 'import': state(conn)}
+        payload = {'items': items, 'summary': summary(items), 'import': state(conn)}
+    # Encode only dates in rows; database values otherwise are JSON primitives.
+    for item in items:
+        for key in ('as_of_date', 'due_date'):
+            item[key] = item[key].isoformat()
+    return JSONResponse(payload)
 
 
 @router.get('/skus/{sku_id}/forecast')
 def get_forecast(sku_id: str, request: Request):
     with read_connection(request) as conn:
-        item = next((x for x in recommendations(conn) if x['sku_id'] == sku_id), None)
+        item = next((x for x in recommendations(conn, [sku_id]) if x['sku_id'] == sku_id), None)
         if item is None:
             raise HTTPException(404, 'Товар не найден')
         history = rows(conn, select(sales_daily.c.date, sales_daily.c.qty, sales_daily.c.price)
@@ -158,14 +166,19 @@ def get_forecast(sku_id: str, request: Request):
 def list_recommendations(request: Request):
     with read_connection(request) as conn:
         items = recommendations(conn)
-        return {'items': items, 'summary': summary(items), 'import': state(conn)}
+        payload = {'items': items, 'summary': summary(items), 'import': state(conn)}
+    # Encode only dates in rows; database values otherwise are JSON primitives.
+    for item in items:
+        for key in ('as_of_date', 'due_date'):
+            item[key] = item[key].isoformat()
+    return JSONResponse(payload)
 
 
 @router.post('/orders/export')
 def export_orders(body: ExportRequest, request: Request, format: Literal['csv', 'xlsx'] = 'csv'):
     with read_connection(request) as conn:
-        items = {x['sku_id']: x for x in recommendations(conn)}
         selected = list(dict.fromkeys(body.sku_ids))
+        items = {x['sku_id']: x for x in recommendations(conn, selected)}
         if any(s not in items for s in selected):
             raise HTTPException(404, 'Один или несколько SKU не найдены')
         if any(items[s]['recommended_qty'] <= 0 for s in selected):
