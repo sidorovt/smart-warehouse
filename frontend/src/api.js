@@ -18,5 +18,5 @@ export const api = {
   forecast: (sku, signal) => json(`/skus/${encodeURIComponent(sku)}/forecast`, {signal}),
   demo: () => json('/imports/demo', {method:'POST'}),
   upload: (sales, stock, datasetSource = 'user_uploaded') => {const body = new FormData(); body.append('sales_file', sales); body.append('stock_file', stock); body.append('dataset_source', datasetSource); return json('/imports', {method:'POST', body});},
-  export: async sku_ids => (await request('/orders/export', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sku_ids})})).blob(),
+  export: async (sku_ids, format = 'csv') => (await request(`/orders/export?format=${encodeURIComponent(format)}`,  {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({sku_ids})})).blob(),
 };

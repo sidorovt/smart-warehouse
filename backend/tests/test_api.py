@@ -117,3 +117,41 @@ def test_valid_upload_replaces_dataset(client, imported):
     assert r.json()['source'] == 'user_uploaded' and r.json()['import_id'] != before
     result = client.get('/api/v1/skus').json()
     assert len(result['items']) == 30 and result['import']['import_id'] == r.json()['import_id']
+
+
+def test_xlsx_import_and_export(client, imported):
+    from openpyxl import Workbook, load_workbook
+    from datetime import date
+    def excel(name):
+        book = Workbook()
+        for i, row in enumerate(csv.reader(io.StringIO((ROOT / f'data/{name}.csv').read_text(encoding='utf-8-sig')))):
+            if i == 0:
+                header = row
+            else:
+                row = [date.fromisoformat(v) if k in ('date', 'as_of_date') else v for k, v in zip(header, row)]
+            book.active.append(row)
+        buf = io.BytesIO()
+        book.save(buf)
+        return buf.getvalue()
+    for sales_format in ('csv', 'xlsx'):
+        sales = excel('sales') if sales_format == 'xlsx' else (ROOT / 'data/sales.csv').read_bytes()
+        r = client.post('/api/v1/imports', files={'sales_file': ('sales.' + sales_format, sales), 'stock_file': ('stock.xlsx', excel('stock'))})
+        assert r.status_code == 201, r.text
+        assert r.json()['sales_rows'] == 10950
+    item = next(x for x in client.get('/api/v1/recommendations').json()['items'] if x['recommended_qty'] > 0)
+    r = client.post('/api/v1/orders/export?format=xlsx', json={'sku_ids': [item['sku_id']]})
+    assert r.status_code == 200
+    assert 'stocksight_order.xlsx' in r.headers['content-disposition']
+    book = load_workbook(io.BytesIO(r.content))
+    rows = list(book.active.values)
+    assert rows[0] == ('sku_id', 'qty', 'supplier_id', 'due_date')
+    assert rows[1][:3] == (item['sku_id'], item['recommended_qty'], item['supplier_id'])
+    assert rows[1][3].date().isoformat() == item['due_date']
+    book.close()
+
+
+def test_invalid_xlsx_preserves_data(client, imported):
+    before = client.get('/api/v1/skus').json()
+    r = client.post('/api/v1/imports', files={'sales_file': ('sales.xlsx', b'not excel'), 'stock_file': ('stock.csv', (ROOT / 'data/stock.csv').read_bytes())})
+    assert r.status_code == 422
+    assert client.get('/api/v1/skus').json() == before
