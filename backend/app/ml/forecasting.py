@@ -13,6 +13,8 @@ from .metrics import score_forecast, wape
 from .preprocessing import HORIZON, load_data
 
 SEED = 42
+OBJECTIVES = {"lightgbm": "regression", "lightgbm_poisson": "poisson", "lightgbm_l1": "regression_l1"}
+MODEL_NAMES = ("seasonal_naive", "weekday_mean_56", *OBJECTIVES)
 
 
 @dataclass
@@ -22,9 +24,9 @@ class ForecastResult:
     error_stats: pd.DataFrame  # sku_id, daily_error_std, test_wape
 
 
-def fit_lightgbm(sales, sku_codes):
+def fit_lightgbm(sales, sku_codes, objective="regression"):
     x, y = make_training_data(sales, sku_codes)
-    model = LGBMRegressor(n_estimators=180, learning_rate=0.05, num_leaves=31,
+    model = LGBMRegressor(objective=objective, n_estimators=180, learning_rate=0.05, num_leaves=31,
                           min_child_samples=20, random_state=SEED, n_jobs=2,
                           deterministic=True, force_col_wise=True, verbosity=-1)
     model.fit(x, y, categorical_feature=['sku_code'])
@@ -56,11 +58,53 @@ def split_history(sales):
             sales[sales['date'] >= test_start].copy())
 
 
+def weekday_mean(history, horizon=HORIZON):
+    recent = history.loc[history.date > history.date.max() - pd.Timedelta(days=56)].copy()
+    recent['weekday'] = recent.date.dt.dayofweek
+    means = recent.groupby(['sku_id', 'weekday']).qty.mean()
+    dates = pd.date_range(history.date.max() + pd.Timedelta(days=1), periods=horizon)
+    rows = [(sku, date, float(means.loc[(sku, date.dayofweek)]))
+            for sku in sorted(history.sku_id.unique()) for date in dates]
+    return pd.DataFrame(rows, columns=['sku_id', 'date', 'prediction'])
+
+
+def predict_model(name, history, sku_codes, horizon=HORIZON):
+    if name == 'seasonal_naive':
+        return seasonal_naive(history, horizon)
+    if name == 'weekday_mean_56':
+        return weekday_mean(history, horizon)
+    if name not in OBJECTIVES:
+        raise ValueError(f'Unknown model: {name}')
+    # Poisson cannot fit an entirely zero target; zero is the natural forecast.
+    if not history['qty'].any():
+        return seasonal_naive(history, horizon)
+    return predict_lightgbm(fit_lightgbm(history, sku_codes, OBJECTIVES[name]), history, sku_codes, horizon)
+
+
 def evaluate_models(history, actual, sku_codes):
-    baseline = seasonal_naive(history, HORIZON)
-    ml = predict_lightgbm(fit_lightgbm(history, sku_codes), history, sku_codes)
-    return {'seasonal_naive': score_forecast(actual, baseline),
-            'lightgbm': score_forecast(actual, ml)}
+    return {name: score_forecast(actual, predict_model(name, history, sku_codes))
+            for name in MODEL_NAMES}
+
+
+def diagnostics_from_score(score):
+    daily, joined = score
+    totals = joined.groupby('sku_id')[['qty', 'prediction']].sum()
+    denominator = float(joined.qty.sum())
+    return dict(daily_wape=daily,
+                sku_30d_wape=wape(totals.qty, totals.prediction),
+                bias_pct=None if denominator == 0 else float(100 * (joined.prediction.sum() - denominator) / denominator),
+                actual_units=denominator)
+
+
+def select_model(diagnostics):
+    if all(v['sku_30d_wape'] is None for v in diagnostics.values()):
+        return 'seasonal_naive'
+    def key(name):
+        d = diagnostics[name]
+        if d['sku_30d_wape'] is None:
+            return (float('inf'), float('inf'), float('inf'))
+        return (d['sku_30d_wape'], abs(d['bias_pct']), d['daily_wape'])
+    return min(diagnostics, key=key)
 
 
 def run_forecasting(sales):
@@ -68,18 +112,15 @@ def run_forecasting(sales):
     train, validation, test = split_history(sales)
     codes = make_sku_codes(train)
     val_scores = evaluate_models(train, validation, codes)
-    b, m = (val_scores[name][0] for name in ('seasonal_naive', 'lightgbm'))
-    selected = 'lightgbm' if m is not None and (b is None or m < b) else 'seasonal_naive'
+    val_diagnostics = {k: diagnostics_from_score(v) for k, v in val_scores.items()}
+    selected = select_model(val_diagnostics)
     # Model selection is finished BEFORE evaluating the test period.
     train_val = pd.concat([train, validation], ignore_index=True)
     test_scores = evaluate_models(train_val, test, codes)
     _, val_errors = val_scores[selected]
     _, test_errors = test_scores[selected]
 
-    if selected == 'lightgbm':
-        future = predict_lightgbm(fit_lightgbm(sales, codes), sales, codes)
-    else:
-        future = seasonal_naive(sales, HORIZON)
+    future = predict_model(selected, sales, codes)
 
     # Empirical residual quantiles from validation, not from test.
     grouped = val_errors.groupby('sku_id')['error']
@@ -100,6 +141,9 @@ def run_forecasting(sales):
     improvement = None if test_base is None or test_base == 0 or test_selected is None else float(100 * (test_base - test_selected) / test_base)
     metrics = {
         'selected_model': selected,
+        'selection_metric': 'sku_30d_wape; ties: absolute bias, daily WAPE',
+        'validation_diagnostics': val_diagnostics,
+        'test_diagnostics': {k: diagnostics_from_score(v) for k, v in test_scores.items()},
         'validation_wape': {k: v[0] for k, v in val_scores.items()},
         'test_wape': {k: v[0] for k, v in test_scores.items()},
         'selected_test_wape': test_selected,

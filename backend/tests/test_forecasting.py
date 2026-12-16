@@ -4,7 +4,7 @@ import pytest
 
 from backend.app.ml.baseline import seasonal_naive
 from backend.app.ml.features import make_training_data, make_sku_codes, make_next_features
-from backend.app.ml.forecasting import run_forecasting, split_history
+from backend.app.ml.forecasting import run_forecasting, split_history, MODEL_NAMES, select_model
 from backend.app.ml.metrics import wape, score_forecast
 
 
@@ -60,5 +60,13 @@ def test_end_to_end():
     assert f['date'].min() == sales['date'].max() + pd.Timedelta(days=1)
     assert np.isfinite(f[['p10', 'p50', 'p90']]).all().all()
     assert ((0 <= f['p10']) & (f['p10'] <= f['p50']) & (f['p50'] <= f['p90'])).all()
-    assert set(result.metrics['test_wape']) == {'lightgbm', 'seasonal_naive'}
+    assert set(result.metrics['test_wape']) == set(MODEL_NAMES)
     assert len(result.error_stats) == 3
+
+
+def test_selection_uses_monthly_error_then_bias():
+    scores = {'a': dict(sku_30d_wape=20, bias_pct=10, daily_wape=30),
+              'b': dict(sku_30d_wape=15, bias_pct=-5, daily_wape=50),
+              'c': dict(sku_30d_wape=15, bias_pct=2, daily_wape=60)}
+    assert select_model(scores) == 'c'
+    assert select_model({'seasonal_naive': dict(sku_30d_wape=None)}) == 'seasonal_naive'

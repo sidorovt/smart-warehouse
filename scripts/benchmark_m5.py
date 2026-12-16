@@ -5,19 +5,13 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from lightgbm import LGBMRegressor
 
-from backend.app.ml.baseline import seasonal_naive
-from backend.app.ml.features import make_sku_codes, make_training_data
-from backend.app.ml.forecasting import predict_lightgbm
+from backend.app.ml.features import make_sku_codes
+from backend.app.ml.forecasting import MODEL_NAMES, predict_model, weekday_mean, diagnostics_from_score
 from backend.app.ml.metrics import score_forecast
 from backend.app.ml.preprocessing import HORIZON, load_data
 
 ROOT = Path(__file__).resolve().parents[1]
-SEED = 42
-OBJECTIVES = {"lightgbm": "regression", "lightgbm_poisson": "poisson", "lightgbm_l1": "regression_l1"}
-
-
 def validation_windows(sales, folds=3):
     if folds < 1:
         raise ValueError("folds must be positive")
@@ -36,26 +30,11 @@ def validation_windows(sales, folds=3):
         yield history, actual
 
 
-def weekday_mean(history, horizon=HORIZON):
-    recent = history.loc[history.date > history.date.max() - pd.Timedelta(days=56)].copy()
-    recent['weekday'] = recent.date.dt.dayofweek
-    means = recent.groupby(['sku_id', 'weekday']).qty.mean()
-    dates = pd.date_range(history.date.max() + pd.Timedelta(days=1), periods=horizon)
-    rows = [(sku, date, float(means.loc[(sku, date.dayofweek)]))
-            for sku in sorted(history.sku_id.unique()) for date in dates]
-    return pd.DataFrame(rows, columns=['sku_id', 'date', 'prediction'])
-
-
 def diagnostics(actual, forecast):
-    daily, joined = score_forecast(actual, forecast)
-    totals = joined.groupby('sku_id')[['qty', 'prediction']].sum()
-    denominator = float(joined.qty.sum())
-    if denominator <= 0:
-        raise ValueError("WAPE undefined: zero total observed demand")
-    return dict(daily_wape=daily,
-                sku_30d_wape=float(100 * (totals.qty - totals.prediction).abs().sum() / denominator),
-                bias_pct=float(100 * (joined.prediction.sum() - denominator) / denominator),
-                actual_units=denominator)
+    result = diagnostics_from_score(score_forecast(actual, forecast))
+    if result['actual_units'] <= 0:
+        raise ValueError('WAPE undefined: zero total observed demand')
+    return result
 
 
 def benchmark(sales, folds=3):
@@ -64,17 +43,10 @@ def benchmark(sales, folds=3):
         start, end = actual.date.min(), actual.date.max()
         print(f"Validation {start.date()} .. {end.date()}", flush=True)
         codes = make_sku_codes(history)
-        x, y = make_training_data(history, codes)
-        predictions = {"seasonal_naive": seasonal_naive(history),
-                       "weekday_mean_56": weekday_mean(history)}
-        for name, objective in OBJECTIVES.items():
-            print(f"  fitting {name}", flush=True)
-            model = LGBMRegressor(objective=objective, n_estimators=180,
-                                  learning_rate=0.05, num_leaves=31,
-                                  min_child_samples=20, random_state=SEED,
-                                  n_jobs=2, deterministic=True, force_col_wise=True, verbosity=-1)
-            model.fit(x, y, categorical_feature=['sku_code'])
-            predictions[name] = predict_lightgbm(model, history, codes)
+        predictions = {}
+        for name in MODEL_NAMES:
+            print(f"  forecasting {name}", flush=True)
+            predictions[name] = predict_model(name, history, codes)
         scores = {name: diagnostics(actual, forecast) for name, forecast in predictions.items()}
         results.append(dict(train_end=str(history.date.max().date()), validation_start=str(start.date()),
                             validation_end=str(end.date()), scores=scores))
