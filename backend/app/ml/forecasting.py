@@ -60,10 +60,10 @@ def split_history(sales):
 
 def weekday_mean(history, horizon=HORIZON):
     recent = history.loc[history.date > history.date.max() - pd.Timedelta(days=56)].copy()
-    recent['weekday'] = recent.date.dt.dayofweek
+    recent['weekday'] = recent.date.dt.day_of_week
     means = recent.groupby(['sku_id', 'weekday']).qty.mean()
     dates = pd.date_range(history.date.max() + pd.Timedelta(days=1), periods=horizon)
-    rows = [(sku, date, float(means.loc[(sku, date.dayofweek)]))
+    rows = [(sku, date, float(means.loc[(sku, date.day_of_week)]))
             for sku in sorted(history.sku_id.unique()) for date in dates]
     return pd.DataFrame(rows, columns=['sku_id', 'date', 'prediction'])
 

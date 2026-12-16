@@ -11,7 +11,7 @@ from backend.app.ml.metrics import wape, score_forecast
 def sample_sales():
     dates = pd.date_range('2025-12-03', periods=365)
     rng = np.random.default_rng(42)
-    return pd.DataFrame([(f'SKU-{sku:03d}', date, int(rng.poisson(12 + sku + 5 * (date.dayofweek >= 5))))
+    return pd.DataFrame([(f'SKU-{sku:03d}', date, int(rng.poisson(12 + sku + 5 * (date.day_of_week >= 5))))
                          for sku in range(1, 4) for date in dates], columns=['sku_id', 'date', 'qty'])
 
 
