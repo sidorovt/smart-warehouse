@@ -47,7 +47,7 @@ def test_m5_source_persisted_and_invalid_import_keeps_it():
         with TestClient(create_app(engine)) as client:
             r = client.post('/api/v1/imports', files=files, data={'dataset_source': 'm5_hybrid'})
             assert r.status_code == 201, r.text
-            assert r.json()['source'] == 'm5_hybrid' and r.json()['forecast_rows'] == 30
+            assert r.json()['source'] == 'm5_hybrid' and r.json()['forecast_rows'] == 90
             before = client.get('/api/v1/skus').json()
             assert before['import']['source'] == 'm5_hybrid'
             assert client.get('/api/v1/skus/A/forecast').json()['source'] == 'm5_hybrid'

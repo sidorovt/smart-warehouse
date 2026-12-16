@@ -67,7 +67,7 @@ def test_health(client, engine):
 def test_demo_import(imported):
     assert imported['sku_count'] == 30
     assert imported['sales_rows'] == 10950
-    assert imported['forecast_rows'] == 900
+    assert imported['forecast_rows'] == 2700
     assert imported['source'] == 'synthetic_demo'
 
 
@@ -83,7 +83,7 @@ def test_forecast(client, imported):
     r = client.get('/api/v1/skus/SKU-001/forecast')
     assert r.status_code == 200
     data = r.json()
-    assert len(data['history']) == 365 and len(data['forecast']) == 30
+    assert len(data['history']) == 365 and len(data['forecast']) == 90
     assert all(0 <= x['p10'] <= x['p50'] <= x['p90'] for x in data['forecast'])
     assert client.get('/api/v1/skus/unknown/forecast').status_code == 404
 

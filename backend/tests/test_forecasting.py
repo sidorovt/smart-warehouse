@@ -55,7 +55,9 @@ def test_end_to_end():
     sales = sample_sales()
     result = run_forecasting(sales)
     f = result.forecast
-    assert len(f) == 90
+    assert len(f) == 270
+    assert f.groupby('sku_id').size().eq(90).all()
+    assert set(result.metrics['long_horizon_backtest']['horizons']) == {'30', '60', '90'}
     assert not f.duplicated(['sku_id', 'date']).any()
     assert f['date'].min() == sales['date'].max() + pd.Timedelta(days=1)
     assert np.isfinite(f[['p10', 'p50', 'p90']]).all().all()

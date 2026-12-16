@@ -12,6 +12,7 @@ from .features import make_sku_codes, make_training_data, make_next_features
 from .metrics import score_forecast, wape
 from .preprocessing import HORIZON, load_data
 
+MAX_FORECAST_HORIZON = 90
 SEED = 42
 OBJECTIVES = {"lightgbm": "regression", "lightgbm_poisson": "poisson", "lightgbm_l1": "regression_l1"}
 MODEL_NAMES = ("seasonal_naive", "weekday_mean_56", *OBJECTIVES)
@@ -152,6 +153,34 @@ def rolling_interval_stats(train, val_errors, selected, codes):
     return bounds, len(residuals)
 
 
+def evaluate_long_horizons(sales):
+    """Select at an earlier origin, before any of the 90 evaluation days."""
+    end = sales.date.max()
+    origin = end - pd.Timedelta(days=90)
+    history = sales.loc[sales.date <= origin]
+    cutoff = origin - pd.Timedelta(days=30)
+    train = history.loc[history.date <= cutoff]
+    validation = history.loc[history.date > cutoff]
+    codes = make_sku_codes(train)
+    scores = evaluate_models(train, validation, codes)
+    selected = select_model({k: diagnostics_from_score(v) for k, v in scores.items()})
+    actual = sales.loc[sales.date > origin]
+    predictions = {name: predict_model(name, history, codes, 90)
+                   for name in dict.fromkeys(('seasonal_naive', selected))}
+    results = {}
+    for horizon in (30, 60, 90):
+        last = origin + pd.Timedelta(days=horizon)
+        a = actual.loc[actual.date <= last]
+        models = {}
+        for name, forecast in predictions.items():
+            daily, joined = score_forecast(a, forecast.loc[forecast.date <= last])
+            totals = joined.groupby('sku_id')[['qty', 'prediction']].sum()
+            models[name] = {'daily_wape': daily, 'sku_total_wape': wape(totals.qty, totals.prediction)}
+        results[str(horizon)] = models
+    return {'origin': origin.strftime('%Y-%m-%d'), 'selected_model': selected,
+            'horizons': results, 'note': 'Earlier-origin exploratory evaluation; model may differ from current selection'}
+
+
 def run_forecasting(sales):
     """Use validated daily sales from preprocessing.load_data()."""
     train, validation, test = split_history(sales)
@@ -165,7 +194,7 @@ def run_forecasting(sales):
     _, val_errors = val_scores[selected]
     _, test_errors = test_scores[selected]
 
-    future = predict_model(selected, sales, codes)
+    future = predict_model(selected, sales, codes, MAX_FORECAST_HORIZON)
 
     # Empirical residual quantiles from validation, not from test.
     grouped = val_errors.groupby('sku_id')['error']
@@ -195,7 +224,9 @@ def run_forecasting(sales):
         'test_wape': {k: v[0] for k, v in test_scores.items()},
         'selected_test_wape': test_selected,
         'relative_improvement_vs_baseline_pct': improvement,
-        'horizon_days': HORIZON,
+        'horizon_days': MAX_FORECAST_HORIZON,
+        'evaluation_horizon_days': HORIZON,
+        'long_horizon_backtest': evaluate_long_horizons(sales),
         'train_end': train['date'].max().strftime('%Y-%m-%d'),
         'validation_end': validation['date'].max().strftime('%Y-%m-%d'),
         'test_end': test['date'].max().strftime('%Y-%m-%d'),

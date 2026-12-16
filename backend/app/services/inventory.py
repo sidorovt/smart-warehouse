@@ -100,7 +100,7 @@ def build_recommendations(stock, forecast, error_stats):
     rows = []
     for item in stock.to_dict('records'):
         sku = item['sku_id']
-        group = groups[sku]
+        group = groups[sku].head(HORIZON)
         expected = pd.date_range(item['as_of_date'] + pd.Timedelta(days=1), periods=HORIZON, freq='D')
         if not pd.DatetimeIndex(group['date']).equals(expected):
             raise ValueError(f'{sku}: forecast dates must be 30 consecutive days after stock date')
