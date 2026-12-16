@@ -1,5 +1,5 @@
 export const statuses = {stockout_risk:'Риск дефицита', replenish:'Пополнение', normal:'В норме'};
-export const modelName = name => ({lightgbm:'LightGBM', seasonal_naive:'Seasonal naive'}[name] || name || '—');
+export const modelName = name => ({lightgbm:'LightGBM', seasonal_naive:'Сезонный наивный', weekday_mean_56:'Среднее по дням недели', lightgbm_poisson:'LightGBM Poisson', lightgbm_l1:'LightGBM L1'}[name] || name || '—');
 export const number = (v, digits=0) => v == null || !Number.isFinite(Number(v)) ? '—' : new Intl.NumberFormat('ru-RU',{maximumFractionDigits:digits}).format(Number(v));
 export const percent = v => v == null ? '—' : `${number(v,2)}%`;
 export const money = (v, source) => v == null ? '—' : `${number(v,2)}${source === 'synthetic_demo' ? ' ₽' : source === 'm5_hybrid' ? ' USD' : ' ден. ед.'}`;
@@ -18,4 +18,24 @@ export function chartRows(history, forecast, days) {
 export function validSelection(ids, items) {
   const allowed = new Set(items.filter(x=>x.recommended_qty>0).map(x=>x.sku_id));
   return [...new Set(ids)].filter(x=>allowed.has(x));
+}
+
+// Calendar weeks, split at the forecast boundary; partial weeks remain partial.
+export function weeklyRows(history, forecast, days) {
+  function group(rows, predicted) {
+    const groups = new Map();
+    for (const x of rows) {
+      const d = new Date(x.date + 'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate() - (d.getUTCDay()+6)%7);
+      const week = d.toISOString().slice(0,10);
+      if (!groups.has(week)) groups.set(week, {date:x.date, end:x.date, days:0, ...(predicted?{predicted:0}:{actual:0})});
+      const r=groups.get(week); r.end=x.date; r.days++;
+      if (predicted) r.predicted+=x.p50; else r.actual+=x.qty;
+    }
+    return [...groups.values()];
+  }
+  return [...group(history.slice(-days),false), ...group(forecast,true)];
+}
+export function modelRows(m) {
+  return [...new Set([...Object.keys(m.test_wape||{}),...Object.keys(m.test_diagnostics||{})])].map(id=>({id,name:modelName(id),daily:m.test_diagnostics?.[id]?.daily_wape??m.test_wape?.[id]??null,total:m.test_diagnostics?.[id]?.sku_30d_wape??null,bias:m.test_diagnostics?.[id]?.bias_pct??null}));
 }
