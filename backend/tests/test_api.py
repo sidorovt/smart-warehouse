@@ -69,6 +69,8 @@ def test_demo_import(imported):
     assert imported['sales_rows'] == 10950
     assert imported['forecast_rows'] == 2700
     assert imported['source'] == 'synthetic_demo'
+    assert imported['metrics']['data_quality']['added_dates'] == 0
+    assert imported['metrics']['data_quality']['output_sales_rows'] == 10950
 
 
 def test_catalog(client, imported):
