@@ -1,4 +1,4 @@
-# StockSight API contract (v0.2.0)
+# StockSight API contract (v0.3.0)
 
 Docker base URL is `http://127.0.0.1:8080/api/v1` or `http://127.0.0.1:19864/api/v1` for the local demo. Direct development URL: `http://127.0.0.1:8000/api/v1`. JSON except CSV/XLSX export. Dates are ISO YYYY-MM-DD. Quantities are units, monetary amounts in the input currency (demo: RUB); WAPE values are percentages, may be null for all-zero actuals.
 

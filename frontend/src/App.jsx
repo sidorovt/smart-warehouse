@@ -1229,7 +1229,7 @@ export default function App() {
             <i className={health?.status === 'ok' ? 'online' : 'offline'} />
             {health?.status === 'ok' ? 'API подключён' : 'API не подтверждён'}
           </div>
-          <small>StockSight v0.2.0 · прототип</small>
+          <small>StockSight v0.3.0 · прототип</small>
         </div>
       </aside>
       <main>
