@@ -1,4 +1,4 @@
-"""StockSight v0.1: validation, model selection, independent test and forecast."""
+"""StockSight: validation, model selection, independent test and forecast."""
 from dataclasses import dataclass
 import json
 from pathlib import Path

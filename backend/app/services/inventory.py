@@ -1,4 +1,4 @@
-"""StockSight v0.1: periodic replenishment and deterministic risk alerts."""
+"""StockSight: periodic replenishment and deterministic risk alerts."""
 from pathlib import Path
 import math
 

@@ -1,4 +1,11 @@
 services:
   frontend:
+    image: stocksight-demo-frontend
     ports: !override
       - "127.0.0.1:19864:80"
+  backend:
+    image: stocksight-demo-backend
+volumes:
+  pgdata:
+    external: true
+    name: stocksight-day1_pgdata

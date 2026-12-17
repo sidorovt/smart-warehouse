@@ -1,5 +1,7 @@
 # StockSight: запуск через Docker Compose
 
+Для защиты на подготовленном ноутбуке используйте [отдельную инструкцию](demo-check.md). Команды ниже переключат группу stocksight на обычную базу и порт 8080.
+
 Требуется Docker Desktop с Linux containers (WSL 2 на Windows). Запуск из корня репозитория. Существующий локальный `.env` не меняется. База контейнера независима от локальной PostgreSQL; порт 5432 не публикуется. Интерфейс доступен только на loopback (127.0.0.1:8080). Не предназначено для публичного развёртывания без авторизации.
 
 ## Первый запуск (PowerShell)
@@ -14,7 +16,7 @@ if (-not (Test-Path .env.docker)) {
 }
 git check-ignore .env.docker
 docker compose --env-file .env.docker config --quiet
-docker compose --env-file .env.docker up -d --build
+docker compose --env-file .env.docker up -d --build --wait
 docker compose --env-file .env.docker ps
 ```
 
