@@ -20,12 +20,12 @@ def records(frame, table):
 
 
 def import_dataset(engine, sales_source, stock_source, source):
-    sales, stock = load_data(sales_source, stock_source)
+    sales, stock, quality = load_data(sales_source, stock_source, repair=True, return_report=True)
     ml = run_forecasting(sales)
     rec = build_recommendations(stock, ml.forecast, ml.error_stats).merge(
         ml.error_stats[['sku_id', 'test_wape']], on='sku_id', validate='one_to_one')
     state = dict(id=1, import_id=str(uuid4()), source=source,
-                 imported_at=datetime.now(timezone.utc).isoformat(), metrics=ml.metrics,
+                 imported_at=datetime.now(timezone.utc).isoformat(), metrics={**ml.metrics, "data_quality": quality},
                  sku_count=len(stock), sales_rows=len(sales), forecast_rows=len(ml.forecast))
     payload = [(sku, records(stock, sku)), (sales_daily, records(sales, sales_daily)),
                (stock_daily, records(stock, stock_daily)), (forecast_daily, records(ml.forecast, forecast_daily)),

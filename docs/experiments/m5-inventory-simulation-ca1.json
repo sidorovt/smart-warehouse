@@ -1,0 +1,59 @@
+{
+  "period_start": "2016-04-23",
+  "period_end": "2016-05-22",
+  "sku_count": 500,
+  "assumptions": [
+    "Observed sales proxy for demand; uncensored demand unknown",
+    "Synthetic initial stock: 14 days of pre-test mean; no initial inbound",
+    "Same weekly order-up-to policy and service factor for all models",
+    "Full historical demand visible at each review, even if simulated sales lost",
+    "Supplier parameters and costs from synthetic M5 snapshot; not real historical costs",
+    "Poisson chosen in prior experiment; reused test period; exploratory only",
+    "Holding cost 22% annual, end-of-day valuation; no shortage cost assumed"
+  ],
+  "initial_units": 10765,
+  "strategies": {
+    "mean_28": {
+      "demand_units": 24573,
+      "fulfilled_units": 21608,
+      "lost_units": 2965,
+      "fill_rate_pct": 87.93391120335328,
+      "mean_on_hand_units": 8821.466666666667,
+      "mean_on_hand_value": 23433.984999999997,
+      "holding_cost_22pct_annual": 423.73781095890405,
+      "ordered_units": 33177,
+      "order_lines": 1545,
+      "ordered_value": 84874.86,
+      "ending_on_hand_units": 12049,
+      "ending_inbound_units": 10285
+    },
+    "seasonal_naive": {
+      "demand_units": 24573,
+      "fulfilled_units": 21662,
+      "lost_units": 2911,
+      "fill_rate_pct": 88.153664591218,
+      "mean_on_hand_units": 9983.966666666667,
+      "mean_on_hand_value": 26053.058333333327,
+      "holding_cost_22pct_annual": 471.0963972602738,
+      "ordered_units": 36603,
+      "order_lines": 1331,
+      "ordered_value": 93529.59,
+      "ending_on_hand_units": 15158,
+      "ending_inbound_units": 10548
+    },
+    "lightgbm_poisson": {
+      "demand_units": 24573,
+      "fulfilled_units": 21967,
+      "lost_units": 2606,
+      "fill_rate_pct": 89.39486428193545,
+      "mean_on_hand_units": 9584.0,
+      "mean_on_hand_value": 25118.36333333334,
+      "holding_cost_22pct_annual": 454.1950630136987,
+      "ordered_units": 34559,
+      "order_lines": 1597,
+      "ordered_value": 87895.98000000001,
+      "ending_on_hand_units": 13301,
+      "ending_inbound_units": 10056
+    }
+  }
+}

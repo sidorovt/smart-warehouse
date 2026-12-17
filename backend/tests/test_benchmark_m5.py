@@ -17,10 +17,10 @@ def test_windows_reserve_last_30_days():
 
 def test_weekday_mean_and_diagnostics():
     dates = pd.date_range('2015-01-01', periods=90)
-    history = pd.DataFrame({'sku_id': 'a', 'date': dates, 'qty': dates.dayofweek+1})
+    history = pd.DataFrame({'sku_id': 'a', 'date': dates, 'qty': dates.day_of_week+1})
     forecast = weekday_mean(history, 30)
     actual = forecast.rename(columns={'prediction': 'qty'}).copy()
-    actual['qty'] = actual.date.dt.dayofweek+1
+    actual['qty'] = actual.date.dt.day_of_week+1
     assert diagnostics(actual, forecast)['daily_wape'] == pytest.approx(0)
     assert diagnostics(actual, forecast)['sku_30d_wape'] == pytest.approx(0)
     assert diagnostics(actual, forecast)['bias_pct'] == pytest.approx(0)

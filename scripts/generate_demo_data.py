@@ -117,7 +117,7 @@ def generate_data():
                 if demand_profile == 1:
                     # Недельная сезонность
                     seasonality = (
-                        1.35 if date.dayofweek >= 5 else 0.90
+                        1.35 if date.day_of_week >= 5 else 0.90
                     )
 
                 elif demand_profile == 2:

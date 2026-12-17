@@ -14,7 +14,7 @@ def make_sku_codes(sales):
 def make_training_data(sales, sku_codes):
     frame = sales[['sku_id', 'date', 'qty']].sort_values(['sku_id', 'date']).copy()
     frame['sku_code'] = frame['sku_id'].map(sku_codes).astype(int)
-    frame['day_of_week'] = frame['date'].dt.dayofweek
+    frame['day_of_week'] = frame['date'].dt.day_of_week
     frame['month'] = frame['date'].dt.month
     groups = frame.groupby('sku_id')['qty']
     for n in LAGS:
@@ -28,7 +28,7 @@ def make_training_data(sales, sku_codes):
 def make_next_features(histories, sku_codes, date):
     rows = []
     for sku, values in histories.items():
-        rows.append([sku_codes[sku], date.dayofweek, date.month,
+        rows.append([sku_codes[sku], date.day_of_week, date.month,
                      *[values[-n] for n in LAGS],
                      *[np.mean(values[-n:]) for n in WINDOWS]])
     result = pd.DataFrame(rows, columns=FEATURES)

@@ -1,10 +1,13 @@
 """REST API; reads persisted results, never trains on GET requests."""
 import csv
 import io
+from datetime import datetime, date
+from zipfile import ZipFile, BadZipFile
+from openpyxl import load_workbook, Workbook
 from typing import Literal
 from contextlib import contextmanager
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import Response, JSONResponse
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 from ..database import ROOT
@@ -34,10 +37,13 @@ def state(conn):
     return {k: v for k, v in item.items() if k != 'id'} if item else None
 
 
-def recommendations(conn):
-    data = rows(conn, select(sku, stock_daily.c.as_of_date, stock_daily.c.stock_on_hand,
+def recommendations(conn, sku_ids=None):
+    stmt = (select(sku, stock_daily.c.as_of_date, stock_daily.c.stock_on_hand,
                              stock_daily.c.on_order, *[c for c in rec.c if c.name != 'sku_id'])
                 .select_from(sku.join(stock_daily).join(rec)))
+    if sku_ids is not None:
+        stmt = stmt.where(sku.c.sku_id.in_(sku_ids))
+    data = rows(conn, stmt)
     priority = {'stockout_risk': 0, 'replenish': 1, 'normal': 2}
     return sorted(data, key=lambda x: (priority[x['status']], -x['recommended_qty'], x['sku_id']))
 
@@ -64,12 +70,42 @@ def run_import(request, sales, stock, source):
 
 
 def read_upload(file):
-    if not (file.filename or '').lower().endswith('.csv'):
-        raise HTTPException(422, 'MVP поддерживает только CSV')
+    extension = (file.filename or '').lower().rsplit('.', 1)[-1]
+    if extension not in ('csv', 'xlsx'):
+        raise HTTPException(422, 'Поддерживаются CSV и XLSX')
     contents = file.file.read(MAX_FILE_SIZE + 1)
     if len(contents) > MAX_FILE_SIZE:
         raise HTTPException(413, 'Максимальный размер каждого файла — 20 МиБ')
-    return io.BytesIO(contents)
+    if extension == 'csv':
+        return io.BytesIO(contents)
+    # Normalize Excel into the existing CSV validation pipeline.
+    workbook = None
+    try:
+        with ZipFile(io.BytesIO(contents)) as archive:
+            if sum(x.file_size for x in archive.infolist()) > 256 * 1024 * 1024:
+                raise HTTPException(413, 'Слишком большой распакованный XLSX')
+        workbook = load_workbook(io.BytesIO(contents), read_only=True, data_only=False, keep_links=False)
+        sheet = workbook.worksheets[0]
+        if sheet.max_column and sheet.max_column > 100:
+            raise ValueError('Слишком много столбцов')
+        out = io.StringIO(newline='')
+        writer = csv.writer(out)
+        for row in sheet.iter_rows():
+            if any(cell.data_type in ('f', 'e') for cell in row):
+                raise ValueError('Формулы и ошибки Excel не поддерживаются; вставьте значения')
+            values = [cell.value for cell in row]
+            if all(v is None for v in values):
+                continue
+            writer.writerow([v.date().isoformat() if isinstance(v, datetime) and v.time() == datetime.min.time()
+                             else v.isoformat() if isinstance(v, date) else v for v in values])
+        return io.BytesIO(out.getvalue().encode('utf-8'))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, 'Некорректный XLSX: ' + str(exc)[:200]) from exc
+    finally:
+        if workbook is not None:
+            workbook.close()
 
 
 @router.get('/health')
@@ -102,13 +138,18 @@ def import_demo(request: Request):
 def list_skus(request: Request):
     with read_connection(request) as conn:
         items = recommendations(conn)
-        return {'items': items, 'summary': summary(items), 'import': state(conn)}
+        payload = {'items': items, 'summary': summary(items), 'import': state(conn)}
+    # Encode only dates in rows; database values otherwise are JSON primitives.
+    for item in items:
+        for key in ('as_of_date', 'due_date'):
+            item[key] = item[key].isoformat()
+    return JSONResponse(payload)
 
 
 @router.get('/skus/{sku_id}/forecast')
 def get_forecast(sku_id: str, request: Request):
     with read_connection(request) as conn:
-        item = next((x for x in recommendations(conn) if x['sku_id'] == sku_id), None)
+        item = next((x for x in recommendations(conn, [sku_id]) if x['sku_id'] == sku_id), None)
         if item is None:
             raise HTTPException(404, 'Товар не найден')
         history = rows(conn, select(sales_daily.c.date, sales_daily.c.qty, sales_daily.c.price)
@@ -116,7 +157,7 @@ def get_forecast(sku_id: str, request: Request):
         forecast = rows(conn, select(forecast_daily.c.date, forecast_daily.c.p10, forecast_daily.c.p50, forecast_daily.c.p90)
                         .where(forecast_daily.c.sku_id == sku_id).order_by(forecast_daily.c.date))
         info = state(conn)
-        return {'sku_id': sku_id, 'sku': item, 'history': history, 'forecast': forecast,
+        return {'import_id': info['import_id'], 'sku_id': sku_id, 'sku': item, 'history': history, 'forecast': forecast,
                 'model': info['metrics']['selected_model'], 'test_wape': item['test_wape'], 'metrics': info['metrics'],
                 'source': info['source']}
 
@@ -125,18 +166,45 @@ def get_forecast(sku_id: str, request: Request):
 def list_recommendations(request: Request):
     with read_connection(request) as conn:
         items = recommendations(conn)
-        return {'items': items, 'summary': summary(items), 'import': state(conn)}
+        payload = {'items': items, 'summary': summary(items), 'import': state(conn)}
+    # Encode only dates in rows; database values otherwise are JSON primitives.
+    for item in items:
+        for key in ('as_of_date', 'due_date'):
+            item[key] = item[key].isoformat()
+    return JSONResponse(payload)
 
 
 @router.post('/orders/export')
-def export_orders(body: ExportRequest, request: Request):
+def export_orders(body: ExportRequest, request: Request, format: Literal['csv', 'xlsx'] = 'csv'):
     with read_connection(request) as conn:
-        items = {x['sku_id']: x for x in recommendations(conn)}
+        if body.import_id is not None and (state(conn) or {}).get('import_id') != body.import_id:
+            raise HTTPException(409, 'Данные изменились. Обновите страницу и заново проверьте заказ.')
         selected = list(dict.fromkeys(body.sku_ids))
+        items = {x['sku_id']: x for x in recommendations(conn, selected)}
         if any(s not in items for s in selected):
             raise HTTPException(404, 'Один или несколько SKU не найдены')
         if any(items[s]['recommended_qty'] <= 0 for s in selected):
             raise HTTPException(422, 'Выбери только товары с положительным объёмом заказа')
+        if format == 'xlsx':
+            workbook = Workbook()
+            sheet = workbook.active
+            sheet.title = 'Orders'
+            sheet.append(['sku_id', 'qty', 'supplier_id', 'due_date'])
+            for s in selected:
+                x = items[s]
+                sheet.append([s, x['recommended_qty'], x['supplier_id'], x['due_date']])
+                for col in (1, 3):
+                    sheet.cell(sheet.max_row, col).data_type = 's'
+                sheet.cell(sheet.max_row, 4).number_format = 'yyyy-mm-dd'
+            sheet.freeze_panes = 'A2'
+            sheet.auto_filter.ref = sheet.dimensions
+            for col, width in zip('ABCD', (28, 12, 24, 16)):
+                sheet.column_dimensions[col].width = width
+            buffer = io.BytesIO()
+            workbook.save(buffer)
+            workbook.close()
+            return Response(buffer.getvalue(), media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                            headers={'Content-Disposition': 'attachment; filename="stocksight_order.xlsx"'})
         out = io.StringIO(newline='')
         writer = csv.writer(out)
         writer.writerow(['sku_id', 'qty', 'supplier_id', 'due_date'])
