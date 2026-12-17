@@ -1,4 +1,4 @@
-export const statuses = {stockout_risk:'Риск дефицита', replenish:'Пополнение', normal:'В норме'};
+export const statuses = {stockout_risk:'Риск дефицита', replenish:'Пополнение', normal:'Без пополнения'};
 export const modelName = name => ({lightgbm:'LightGBM', seasonal_naive:'Сезонный наивный', weekday_mean_56:'Среднее по дням недели', lightgbm_poisson:'LightGBM Poisson', lightgbm_l1:'LightGBM L1'}[name] || name || '—');
 export const number = (v, digits=0) => v == null || !Number.isFinite(Number(v)) ? '—' : new Intl.NumberFormat('ru-RU',{maximumFractionDigits:digits}).format(Number(v));
 export const percent = v => v == null ? '—' : `${number(v,2)}%`;

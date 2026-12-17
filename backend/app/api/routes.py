@@ -157,7 +157,7 @@ def get_forecast(sku_id: str, request: Request):
         forecast = rows(conn, select(forecast_daily.c.date, forecast_daily.c.p10, forecast_daily.c.p50, forecast_daily.c.p90)
                         .where(forecast_daily.c.sku_id == sku_id).order_by(forecast_daily.c.date))
         info = state(conn)
-        return {'sku_id': sku_id, 'sku': item, 'history': history, 'forecast': forecast,
+        return {'import_id': info['import_id'], 'sku_id': sku_id, 'sku': item, 'history': history, 'forecast': forecast,
                 'model': info['metrics']['selected_model'], 'test_wape': item['test_wape'], 'metrics': info['metrics'],
                 'source': info['source']}
 
@@ -177,6 +177,8 @@ def list_recommendations(request: Request):
 @router.post('/orders/export')
 def export_orders(body: ExportRequest, request: Request, format: Literal['csv', 'xlsx'] = 'csv'):
     with read_connection(request) as conn:
+        if body.import_id is not None and (state(conn) or {}).get('import_id') != body.import_id:
+            raise HTTPException(409, 'Данные изменились. Обновите страницу и заново проверьте заказ.')
         selected = list(dict.fromkeys(body.sku_ids))
         items = {x['sku_id']: x for x in recommendations(conn, selected)}
         if any(s not in items for s in selected):

@@ -159,6 +159,22 @@ def test_invalid_xlsx_preserves_data(client, imported):
     assert client.get('/api/v1/skus').json() == before
 
 
+def test_excel_formula_keeps_previous_import(client, imported):
+    from openpyxl import Workbook
+    book = Workbook()
+    book.active.append(['sku_id', 'qty'])
+    book.active.append(['SKU-001', '=1+2'])
+    buf = io.BytesIO()
+    book.save(buf)
+    before = client.get('/api/v1/skus').json()
+    response = client.post('/api/v1/imports', files={
+        'sales_file': ('sales.xlsx', buf.getvalue()),
+        'stock_file': ('stock.csv', (ROOT / 'data/stock.csv').read_bytes())})
+    assert response.status_code == 422
+    assert 'Формулы' in response.json()['detail']
+    assert client.get('/api/v1/skus').json() == before
+
+
 def test_targeted_reads_and_catalog_contract(client, imported, engine):
     catalog = client.get('/api/v1/skus').json()
     assert client.get('/api/v1/recommendations').json() == catalog
@@ -179,3 +195,22 @@ def test_targeted_reads_and_catalog_contract(client, imported, engine):
         event.remove(engine, 'before_cursor_execute', capture)
     assert len(statements) == 2
     assert all('WHERE' in s.upper() and ' IN (' in s.upper() for s in statements)
+
+@pytest.mark.parametrize('fmt', ['csv', 'xlsx'])
+def test_manager_review_matches_export(client, imported, fmt):
+    catalog = client.get('/api/v1/skus').json()
+    selected = [x for x in catalog['items'] if x['recommended_qty'] > 0][:2]
+    version = catalog['import']['import_id']
+    assert len(selected) == 2
+    body = {'sku_ids': [x['sku_id'] for x in selected], 'import_id': version}
+    url = '/api/v1/orders/export?format=' + fmt
+    assert client.post(url, json={**body, 'import_id': 'old'}).status_code == 409
+    response = client.post(url, json=body)
+    assert response.status_code == 200
+    if fmt == 'csv':
+        rows = list(csv.reader(io.StringIO(response.content.decode('utf-8-sig'))))[1:]
+    else:
+        from openpyxl import load_workbook
+        rows = list(load_workbook(io.BytesIO(response.content)).active.values)[1:]
+    assert [(r[0], int(r[1]), r[2], str(r[3])[:10]) for r in rows] == [
+        (x['sku_id'], x['recommended_qty'], x['supplier_id'], x['due_date']) for x in selected]
